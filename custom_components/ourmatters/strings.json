@@ -1,0 +1,89 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OurMatters server",
+        "description": "Enter the address of your OurMatters server (the one you open in the browser). The OurMatters login page opens next.",
+        "data": { "url": "Server address" },
+        "data_description": { "url": "E.g. {example_lan} or {example_public}" }
+      },
+      "space": {
+        "title": "Choose a space",
+        "description": "The integration is linked to one space. Add another space as a separate entry.",
+        "data": { "space_id": "Space" }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Access to OurMatters ({url}) expired or was revoked. Sign in to restore the integration."
+      },
+      "pick_implementation": { "title": "Choose sign-in method" }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the server.",
+      "invalid_server": "No OurMatters server at this address."
+    },
+    "abort": {
+      "already_configured": "This space is already configured for this account.",
+      "cannot_connect": "Cannot load account data from OurMatters.",
+      "no_spaces": "This account is not a member of any space.",
+      "wrong_account": "You signed in with a different account than the configured one.",
+      "reauth_successful": "Re-authentication was successful.",
+      "user_rejected_authorize": "Access denied: {error}",
+      "oauth_error": "The server returned an invalid token.",
+      "oauth_failed": "Could not obtain a token from OurMatters.",
+      "oauth_timeout": "Timed out waiting for the token.",
+      "oauth_unauthorized": "OurMatters rejected the sign-in.",
+      "authorize_url_timeout": "Timed out generating the authorize URL.",
+      "no_url_available": "No Home Assistant URL available for the redirect. [Check]({docs_url})",
+      "missing_configuration": "OAuth is not configured.",
+      "oauth_implementation_unavailable": "OAuth sign-in is temporarily unavailable."
+    },
+    "create_entry": { "default": "Connected to OurMatters." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "OurMatters options",
+        "data": { "admin_only_write": "Only HA administrators can edit from the card" },
+        "data_description": {
+          "admin_only_write": "Other HA users can only view lists on the ourmatters-card. Everyone edits with the integration owner's token."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "open_tasks": { "name": "Open tasks" },
+      "overdue_tasks": { "name": "Overdue tasks" },
+      "to_buy": { "name": "To buy" }
+    }
+  },
+  "services": {
+    "add_item": {
+      "name": "Add item",
+      "description": "Adds an item to an OurMatters list.",
+      "fields": {
+        "entity_id": { "name": "List", "description": "To-do entity of an OurMatters list." },
+        "title": { "name": "Title", "description": "Task or product name." },
+        "quantity": { "name": "Quantity", "description": "Shopping lists only." },
+        "unit": { "name": "Unit", "description": "Shopping lists only, e.g. kg, l, pcs." },
+        "category": { "name": "Category", "description": "Shopping lists only; category name from the space." },
+        "notes": { "name": "Notes", "description": "Additional description." },
+        "due": { "name": "Due", "description": "To-do lists only." },
+        "priority": { "name": "Priority", "description": "To-do lists only: 0 none … 3 high." },
+        "assignee": { "name": "Assignee", "description": "To-do lists only: name or e-mail of a space member." },
+        "ha_entity_id": { "name": "Linked entity", "description": "HA entity linked to the task, e.g. a washing machine sensor." },
+        "skip_if_exists": { "name": "Skip duplicate", "description": "Do not add if an open item with this title is already on the list." }
+      }
+    },
+    "complete_item": {
+      "name": "Complete item",
+      "description": "Marks an OurMatters list item as done, or open again.",
+      "fields": {
+        "entity_id": { "name": "List", "description": "To-do entity of an OurMatters list." },
+        "item": { "name": "Item", "description": "Item title or id." },
+        "done": { "name": "Done", "description": "Turn off to reopen the item." }
+      }
+    }
+  }
+}

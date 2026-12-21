@@ -1,0 +1,18 @@
+{
+  "name": "ourmatters-card",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "Karta custom:ourmatters-card dla Home Assistant (integracja OurMatters)",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lit": "^3.2.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.3",
+    "vite": "^7.0.0"
+  }
+}

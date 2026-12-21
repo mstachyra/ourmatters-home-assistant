@@ -1,0 +1,58 @@
+name: CI
+
+# Build karty, test narzędzi Assist na bibliotekach Home Assistant oraz walidacja hassfest i HACS.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  card:
+    name: Karta – build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ha-card/package-lock.json
+      - working-directory: ha-card
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Zbudowana karta jest w repozytorium
+        run: git diff --exit-code --stat -- custom_components/ourmatters/frontend
+
+  llm-tools:
+    name: Narzędzia Assist (llm_api.py)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: Składnia
+        run: python3 -m json.tool hacs.json > /dev/null
+      - name: Test na bibliotekach Home Assistant
+        run: >
+          docker run --rm -v "$PWD:/src" -w /src --entrypoint python
+          ghcr.io/home-assistant/home-assistant:2026.11.2
+          tests/test_llm.py
+
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration

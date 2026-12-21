@@ -1,0 +1,70 @@
+add_item:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: ourmatters
+          domain: todo
+    title:
+      required: true
+      example: "Rozwieś pranie"
+      selector:
+        text:
+    quantity:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: any
+          mode: box
+    unit:
+      example: "kg"
+      selector:
+        text:
+    category:
+      example: "Nabiał"
+      selector:
+        text:
+    notes:
+      selector:
+        text:
+          multiline: true
+    due:
+      selector:
+        datetime:
+    priority:
+      selector:
+        number:
+          min: 0
+          max: 3
+          mode: slider
+    assignee:
+      example: "Ola"
+      selector:
+        text:
+    ha_entity_id:
+      selector:
+        entity:
+    skip_if_exists:
+      default: false
+      selector:
+        boolean:
+
+complete_item:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: ourmatters
+          domain: todo
+    item:
+      required: true
+      example: "Rozwieś pranie"
+      selector:
+        text:
+    done:
+      default: true
+      selector:
+        boolean:

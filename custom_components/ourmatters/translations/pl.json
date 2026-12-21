@@ -1,0 +1,89 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Serwer OurMatters",
+        "description": "Podaj adres, pod którym działa OurMatters (ten sam, który otwierasz w przeglądarce). Po zatwierdzeniu otworzy się logowanie OurMatters.",
+        "data": { "url": "Adres serwera" },
+        "data_description": { "url": "Np. {example_lan} albo {example_public}" }
+      },
+      "space": {
+        "title": "Wybierz przestrzeń",
+        "description": "Integracja jest podpięta do jednej przestrzeni. Kolejną przestrzeń dodasz jako osobny wpis.",
+        "data": { "space_id": "Przestrzeń" }
+      },
+      "reauth_confirm": {
+        "title": "Zaloguj się ponownie",
+        "description": "Dostęp do OurMatters ({url}) wygasł albo został odwołany. Zaloguj się, aby przywrócić integrację."
+      },
+      "pick_implementation": { "title": "Wybierz metodę logowania" }
+    },
+    "error": {
+      "cannot_connect": "Nie można połączyć się z serwerem.",
+      "invalid_server": "Pod tym adresem nie działa serwer OurMatters."
+    },
+    "abort": {
+      "already_configured": "Ta przestrzeń jest już skonfigurowana dla tego konta.",
+      "cannot_connect": "Nie można pobrać danych konta z OurMatters.",
+      "no_spaces": "To konto nie należy do żadnej przestrzeni.",
+      "wrong_account": "Zalogowano na inne konto niż skonfigurowane.",
+      "reauth_successful": "Ponowne logowanie powiodło się.",
+      "user_rejected_authorize": "Odmówiono dostępu: {error}",
+      "oauth_error": "Serwer zwrócił nieprawidłowy token.",
+      "oauth_failed": "Nie udało się uzyskać tokenu z OurMatters.",
+      "oauth_timeout": "Przekroczono czas oczekiwania na token.",
+      "oauth_unauthorized": "OurMatters odrzucił logowanie.",
+      "authorize_url_timeout": "Przekroczono czas generowania adresu logowania.",
+      "no_url_available": "Brak adresu Home Assistant do przekierowania po logowaniu. [Zobacz]({docs_url})",
+      "missing_configuration": "Brak konfiguracji OAuth.",
+      "oauth_implementation_unavailable": "Logowanie OAuth jest chwilowo niedostępne."
+    },
+    "create_entry": { "default": "Połączono z OurMatters." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje OurMatters",
+        "data": { "admin_only_write": "Edycja z karty tylko dla administratorów HA" },
+        "data_description": {
+          "admin_only_write": "Pozostali użytkownicy HA będą mogli tylko przeglądać listy na karcie ourmatters-card. Wszyscy edytują tokenem właściciela integracji."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "open_tasks": { "name": "Otwarte zadania" },
+      "overdue_tasks": { "name": "Zadania po terminie" },
+      "to_buy": { "name": "Do kupienia" }
+    }
+  },
+  "services": {
+    "add_item": {
+      "name": "Dodaj pozycję",
+      "description": "Dodaje pozycję do listy OurMatters.",
+      "fields": {
+        "entity_id": { "name": "Lista", "description": "Encja todo listy OurMatters." },
+        "title": { "name": "Nazwa", "description": "Nazwa zadania albo produktu." },
+        "quantity": { "name": "Ilość", "description": "Tylko listy zakupów." },
+        "unit": { "name": "Jednostka", "description": "Tylko listy zakupów, np. kg, l, szt." },
+        "category": { "name": "Kategoria", "description": "Tylko listy zakupów; nazwa kategorii z przestrzeni." },
+        "notes": { "name": "Notatka", "description": "Dodatkowy opis." },
+        "due": { "name": "Termin", "description": "Tylko listy zadań." },
+        "priority": { "name": "Priorytet", "description": "Tylko listy zadań: 0 brak … 3 wysoki." },
+        "assignee": { "name": "Osoba", "description": "Tylko listy zadań: nazwa albo e-mail członka przestrzeni." },
+        "ha_entity_id": { "name": "Powiązana encja", "description": "Encja HA powiązana z zadaniem, np. sensor pralki." },
+        "skip_if_exists": { "name": "Pomiń duplikat", "description": "Nie dodawaj, jeśli na liście jest już otwarta pozycja o tej nazwie." }
+      }
+    },
+    "complete_item": {
+      "name": "Odhacz pozycję",
+      "description": "Oznacza pozycję listy OurMatters jako zrobioną albo z powrotem otwartą.",
+      "fields": {
+        "entity_id": { "name": "Lista", "description": "Encja todo listy OurMatters." },
+        "item": { "name": "Pozycja", "description": "Nazwa albo identyfikator pozycji." },
+        "done": { "name": "Zrobione", "description": "Wyłącz, aby przywrócić pozycję." }
+      }
+    }
+  }
+}
