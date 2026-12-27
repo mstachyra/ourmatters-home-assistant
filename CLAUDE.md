@@ -8,4 +8,4 @@ Integracja Home Assistant (domena `ourmatters`) i karta dashboardu dla OurMatter
 - Nowe pole listy albo pozycji: `ITEM_FIELDS` w `websocket.py`, `ha-card/src/types.ts`, a najpierw API serwera.
 - Nie nazywaj pliku `llm.py`: HA wczytałby go jako platformę. Narzędzia Assist są w `llm_api.py`.
 - `strings.json`, `translations/en.json` i `translations/pl.json` zmieniaj razem.
-- Testy i wydanie: README, sekcje „Rozwój” i „Wydanie”.
+- `README.md` to krótka instrukcja instalacji dla użytkownika. Funkcje opisuj w `docs/uzycie.md`, a budowanie, testy i wydanie w `docs/rozwoj.md`.

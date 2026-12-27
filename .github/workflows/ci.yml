@@ -7,6 +7,8 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
+  # Wywoływane też przed wydaniem (release.yml).
+  workflow_call:
 
 permissions:
   contents: read
@@ -61,3 +63,16 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+
+  zip:
+    name: ZIP do ręcznej instalacji
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - run: bash scripts/build-zip.sh
+      # Paczka testowa z gałęzi albo PR; wydania mają ZIP w zakładce Releases.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ourmatters
+          path: dist/ourmatters.zip
+          if-no-files-found: error

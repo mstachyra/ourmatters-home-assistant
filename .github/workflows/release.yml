@@ -1,0 +1,40 @@
+name: Wydanie
+
+# Tag v* (np. v0.4.0) → pełne CI → wydanie na GitHubie z plikiem ourmatters.zip.
+# Z wydania korzysta HACS (wersja z tagu) i instalacja ręczna (plik ZIP).
+# Tag z myślnikiem (np. v0.5.0-rc1) tworzy wydanie wstępne.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: ZIP i wydanie
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6.0.2
+      - name: ZIP (tag musi się zgadzać z wersją w kodzie)
+        run: bash scripts/build-zip.sh "${GITHUB_REF_NAME#v}"
+      - name: Wydanie
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Wydanie mogło już powstać ręcznie w interfejsie GitHuba: wtedy tylko dołącz plik.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/ourmatters.zip --clobber
+          else
+            flags=()
+            [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+            gh release create "$GITHUB_REF_NAME" dist/ourmatters.zip \
+              --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
+          fi
