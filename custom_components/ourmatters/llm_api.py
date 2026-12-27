@@ -25,8 +25,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.json import JsonObjectType
 
 from .api import ApiError
-from .const import DOMAIN
-from .helpers import build_item_body, fold, match_row, parse_due, uses_categories
+from .const import DOMAIN, MAX_STOCK
+from .helpers import build_item_body, describe_product, fold, match_row, parse_due, uses_categories
 
 if TYPE_CHECKING:
     from . import TasksConfigEntry
@@ -41,8 +41,10 @@ API_PROMPT = """You can manage the household's shared lists in OurMatters (space
 Shopping lists hold products (with quantity, unit, store category). To-do lists hold tasks (with due date, priority, assignee).
 Today is {today} ({weekday}); current local time {time}. Resolve relative dates ("tomorrow", "on Friday") yourself to ISO dates.
 
+Shopping lists can have standing products: things the household buys regularly, with the number of pieces at home (stock). An item with the same name is linked to the product, and completing the item adds its pieces to the stock.
+
 Lists: {lists}
-Shopping categories (aisle order): {categories}
+Shopping categories (aisle order, separated by semicolons): {categories}
 Space members: {members}
 
 Rules:
@@ -50,6 +52,9 @@ Rules:
 - Add several products in ONE call to ourmatters_add_items. Put each product's base name (nominative, e.g. "jogurt", not "jogurty"/"jogurtów") in title and the amount in quantity/unit.
 - Set category for shopping items when one of the categories above clearly fits; otherwise leave it empty.
 - Lists marked "no categories" do not use categories: leave category empty there.
+- Something was bought: use ourmatters_complete_items, never ourmatters_adjust_stock (the stock would grow twice). Use ourmatters_adjust_stock only for things used up ("zużyłem", "skończyło się": stock 0) or counted at home ("zostały trzy").
+- Set save_as_product only when the user says it is a standing product ("zawsze to kupujemy", "dodaj do magazynu"). Recipe ingredients and one-off purchases are ordinary items.
+- Answer how much there is at home or what has run out with ourmatters_get_products, not ourmatters_get_items.
 - Before completing or removing items whose exact title you do not know, call ourmatters_get_items.
 - Answer briefly, in the user's language, suitable for being read aloud. Do not read out IDs."""
 
@@ -110,6 +115,9 @@ def _describe_item(state: SpaceState, lst: dict, item: dict) -> dict[str, Any]:
             cat = next((c for c in state.categories if c["id"] == item["category_id"]), None)
             if cat:
                 out["category"] = cat["name"]
+        product = state.product(item["product_id"]) if item.get("product_id") else None
+        if product:
+            out["stock"] = product["stock"]
     else:
         due = parse_due(item.get("due_at"))
         if due is not None:
@@ -127,6 +135,26 @@ def _describe_item(state: SpaceState, lst: dict, item: dict) -> dict[str, Any]:
     return out
 
 
+def _match_inflected(rows: list[dict], name: str, key: str) -> dict | None:
+    """Odmiana: „mleka” ma pasować do „Mleko”, a „tabletek do zmywarki” do „Tabletki do zmywarki”.
+
+    Najpierw słowo po słowie, każde bez dwóch ostatnich liter, więc „Mleko owsiane” nie przeszkadza „Mleku”.
+    Potem początek nazwy: „jogurtów” znajdzie „Jogurt naturalny”, jeśli to jedyny jogurt.
+    """
+    wanted = fold(name).split()
+
+    def same_words(row: dict) -> bool:
+        words = fold(row[key]).split()
+        return len(words) == len(wanted) and all(
+            a == b or (len(a) > 4 and b.startswith(a[:-2])) for a, b in zip(wanted, words, strict=True)
+        )
+
+    candidates = [r for r in rows if same_words(r)]
+    if not candidates and len(fold(name)) > 4:
+        candidates = [r for r in rows if fold(r[key]).startswith(fold(name)[:-2])]
+    return candidates[0] if len({fold(r[key]) for r in candidates}) == 1 else None
+
+
 def _find_items(items: list[dict], titles: list[str], wanted_status: str) -> tuple[list[dict], list[str]]:
     """Pozycje po tytułach. Preferuje pozycje w stanie, który zmieniamy. Zwraca (znalezione, nieznalezione)."""
     found: list[dict] = []
@@ -135,13 +163,7 @@ def _find_items(items: list[dict], titles: list[str], wanted_status: str) -> tup
     for title in titles:
         pool = [i for i in items if i["id"] not in used]
         preferred = [i for i in pool if i["status"] == wanted_status]
-        match = match_row(preferred, title, "title") or match_row(pool, title, "title")
-        if match is None:
-            # Odmiana: „mleka” ma pasować do „Mleko” – porównujemy rdzeń bez dwóch ostatnich liter.
-            stem = fold(title)[:-2] if len(fold(title)) > 4 else None
-            if stem:
-                cands = [i for i in preferred if fold(i["title"]).startswith(stem)]
-                match = cands[0] if len(cands) == 1 else None
+        match = match_row(preferred, title, "title") or match_row(pool, title, "title") or _match_inflected(preferred, title, "title")
         if match is None:
             missing.append(title)
         else:
@@ -242,6 +264,9 @@ ITEM_SCHEMA = {
     ),
     vol.Optional("assignee", description="To-do only: name of a space member"): str,
     vol.Optional("notes", description="Extra note"): str,
+    vol.Optional(
+        "save_as_product", description="Shopping only: also keep it as a standing product with stock. Only when the user asks for that"
+    ): bool,
 }
 
 
@@ -269,6 +294,7 @@ class AddItemsTool(_OurMattersTool):
         added: list[str] = []
         updated: list[str] = []
         already: list[str] = []
+        saved: list[str] = []
         errors: list[str] = []
         for raw in args.get("items") or []:
             spec = {**raw, "title": str(raw.get("title", "")).strip()}
@@ -283,21 +309,31 @@ class AddItemsTool(_OurMattersTool):
                 continue
             existing = next((i for i in open_items if fold(i["title"]) == fold(spec["title"])), None)
             if existing is not None:
+                if existing.get("product_id"):
+                    # Kategoria połączonej pozycji pochodzi z produktu.
+                    body.pop("save_product", None)
+                    body.pop("category_id", None)
                 changes = {k: v for k, v in body.items() if k != "title" and existing.get(k) != v}
                 if changes:
                     await api.update_item(existing["id"], changes, actor=actor)
                     updated.append(spec["title"])
+                    if changes.get("save_product"):
+                        saved.append(existing["title"])
                 else:
                     already.append(existing["title"])
                 continue
             item = await api.create_item(lst["id"], body, actor=actor)
             open_items.append(item)
             added.append(item["title"])
+            if body.get("save_product"):
+                saved.append(item["title"])
         result: dict[str, Any] = {"list": lst["name"], "added": added}
         if updated:
             result["updated_existing"] = updated
         if already:
             result["already_on_list"] = already
+        if saved:
+            result["saved_as_products"] = saved
         if errors:
             result["errors"] = errors
         return result
@@ -366,7 +402,90 @@ class RemoveItemsTool(_OurMattersTool):
         return result
 
 
-TOOLS: tuple[type[_OurMattersTool], ...] = (GetListsTool, GetItemsTool, AddItemsTool, CompleteItemsTool, RemoveItemsTool)
+def _pantries(state: SpaceState, name: str | None) -> list[tuple[dict, dict]]:
+    """Pary (lista, produkt) z jednej listy zakupów albo ze wszystkich."""
+    lists = [_find_list(state, name, "shopping")] if name else [lst for lst in state.lists.values() if lst["type"] == "shopping"]
+    return [(lst, p) for lst in sorted(lists, key=lambda l: l.get("position", 0)) for p in state.products.get(lst["id"], [])]
+
+
+class GetProductsTool(_OurMattersTool):
+    name = "ourmatters_get_products"
+    title = "Magazyn OurMatters"
+    description = (
+        "Get standing products with their stock (pieces at home), e.g. to answer 'how much milk do we have?' or 'what have we run out of?'. "
+        "A product that is not returned has no known stock."
+    )
+    parameters = vol.Schema(
+        {
+            vol.Optional("list", description="Shopping list name; leave out for all shopping lists"): str,
+            vol.Optional("query", description="Fragment of the product name; use a short stem, e.g. 'mlek'"): str,
+            vol.Optional("out_of_stock", description="Only products with no stock"): bool,
+        }
+    )
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
+
+    async def _run(self, hass, args, llm_context):
+        state = self.state
+        needle = fold(args.get("query") or "")
+        rows = [
+            (lst, p)
+            for lst, p in _pantries(state, args.get("list"))
+            if needle in fold(p["name"]) and not (args.get("out_of_stock") and p["stock"])
+        ]
+        result: dict[str, Any] = {"products": [{**describe_product(state, lst, p), "list": lst["name"]} for lst, p in rows[:MAX_ITEMS]]}
+        if len(rows) > MAX_ITEMS:
+            result["more_products"] = len(rows) - MAX_ITEMS
+        return result
+
+
+class AdjustStockTool(_OurMattersTool):
+    name = "ourmatters_adjust_stock"
+    title = "Zmień stan w Magazynie OurMatters"
+    description = (
+        "Change the stock of a standing product after something was used up or counted at home. "
+        "Give exactly one of: delta (-2 for 'we used two') or stock (3 for 'three left', 0 for 'we ran out'). "
+        "Do not use it for purchases of items on the list: ourmatters_complete_items already adds them to the stock."
+    )
+    parameters = vol.Schema(
+        {
+            vol.Required("product", description="Product name"): str,
+            vol.Optional("list", description="Shopping list name; needed only when several lists have this product"): str,
+            vol.Optional("delta", description="Pieces to add; negative when used up"): vol.All(
+                vol.Coerce(int), vol.Range(min=-MAX_STOCK, max=MAX_STOCK)
+            ),
+            vol.Optional("stock", description="Counted number of pieces"): vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_STOCK)),
+        }
+    )
+    annotations = llm.ToolAnnotations(read_only=False, destructive=False, idempotent=False, open_world=False)
+
+    async def _run(self, hass, args, llm_context):
+        if (args.get("delta") is None) == (args.get("stock") is None):
+            raise ToolError("Give exactly one of: delta or stock.")
+        rows = _pantries(self.state, args.get("list"))
+        products = [p for _, p in rows]
+        name = args["product"]
+        product = match_row(products, name) or _match_inflected(products, name, "name")
+        if product is None:
+            names = ", ".join(p["name"] for p in products[:MAX_ITEMS]) or "(none)"
+            raise ToolError(f"No standing product '{name}'. Available products: {names}")
+        same = [lst["name"] for lst, p in rows if fold(p["name"]) == fold(product["name"])]
+        if len(same) > 1:
+            raise ToolError(f"'{product['name']}' is on several lists: {', '.join(same)}. Specify the list.")
+        change = {"set": args["stock"]} if args.get("delta") is None else {"delta": args["delta"]}
+        actor = await _actor(hass, llm_context.context)()
+        updated = await self.entry.runtime_data.api.change_stock(product["id"], change, actor=actor)
+        return {"product": updated["name"], "list": same[0], "previous_stock": product["stock"], "stock": updated["stock"]}
+
+
+TOOLS: tuple[type[_OurMattersTool], ...] = (
+    GetListsTool,
+    GetItemsTool,
+    AddItemsTool,
+    CompleteItemsTool,
+    RemoveItemsTool,
+    GetProductsTool,
+    AdjustStockTool,
+)
 
 
 class OurMattersLLMApi(llm.API):
@@ -390,7 +509,7 @@ class OurMattersLLMApi(llm.API):
             weekday=WEEKDAYS[now.weekday()],
             time=now.strftime("%H:%M"),
             lists=lists or "(none)",
-            categories=", ".join(c["name"] for c in state.categories) or "(none)",
+            categories="; ".join(c["name"] for c in state.categories) or "(none)",
             members=", ".join(m["display_name"] for m in state.members) or "(none)",
         )
         return llm.APIInstance(

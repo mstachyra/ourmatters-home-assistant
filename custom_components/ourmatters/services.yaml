@@ -50,6 +50,10 @@ add_item:
       default: false
       selector:
         boolean:
+    save_as_product:
+      default: false
+      selector:
+        boolean:
 
 complete_item:
   fields:
@@ -66,5 +70,46 @@ complete_item:
         text:
     done:
       default: true
+      selector:
+        boolean:
+
+adjust_stock:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: ourmatters
+          domain: todo
+    product:
+      required: true
+      example: "Tabletki do zmywarki"
+      selector:
+        text:
+    delta:
+      example: -1
+      selector:
+        number:
+          min: -1000000
+          max: 1000000
+          mode: box
+    stock:
+      example: 3
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          mode: box
+
+get_products:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: ourmatters
+          domain: todo
+    out_of_stock:
+      default: false
       selector:
         boolean:

@@ -30,17 +30,22 @@ jobs:
         run: git diff --exit-code --stat -- custom_components/ourmatters/frontend
 
   llm-tools:
-    name: Narzędzia Assist (llm_api.py)
+    name: Narzędzia Assist i Magazyn
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.2
       - name: Składnia
         run: python3 -m json.tool hacs.json > /dev/null
-      - name: Test na bibliotekach Home Assistant
+      - name: Test narzędzi Assist na bibliotekach Home Assistant
         run: >
           docker run --rm -v "$PWD:/src" -w /src --entrypoint python
           ghcr.io/home-assistant/home-assistant:2026.11.2
           tests/test_llm.py
+      - name: Test Magazynu (koordynator i polecenia karty)
+        run: >
+          docker run --rm -v "$PWD:/src" -w /src --entrypoint python
+          ghcr.io/home-assistant/home-assistant:2026.11.2
+          tests/test_magazyn.py
 
   hassfest:
     name: hassfest

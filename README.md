@@ -5,9 +5,10 @@ Integracja `ourmatters` z kartą dashboardu podłącza do Home Assistant jedną 
 Co daje:
 
 - **Encje `todo.*`**: każda lista OurMatters to lista zadań HA. Działa wbudowany panel „Listy zadań”, karta To-do list, intencje głosowe Assist dla list i akcje `todo.*`.
-- **Sensory**: liczba otwartych zadań, zadań po terminie i pozycji do kupienia.
-- **Zdarzenia** `ourmatters_item_added`, `ourmatters_item_completed`, `ourmatters_item_updated`, `ourmatters_item_removed` jako wyzwalacze automatyzacji.
+- **Sensory**: liczba otwartych zadań, zadań po terminie, pozycji do kupienia i brakujących produktów.
+- **Zdarzenia** `ourmatters_item_added`, `ourmatters_item_completed`, `ourmatters_item_updated`, `ourmatters_item_removed` jako wyzwalacze automatyzacji, a dla Magazynu `ourmatters_product_stock_changed` i `ourmatters_product_out_of_stock`.
 - **Akcje** `ourmatters.add_item` i `ourmatters.complete_item` z polami, których nie ma w `todo.*` (ilość, jednostka, kategoria, priorytet, osoba, powiązana encja).
+- **[Magazyn](#magazyn)**: stan stałych produktów list zakupów na karcie, w akcjach, zdarzeniach, Assist i opcjonalnie jako encje `number`.
 - **Kartę `custom:ourmatters-card`**: przegląd list, lista zakupów pogrupowana według kategorii (kolejność alejek) z ilościami, lista zadań z terminami, priorytetami i osobami, edycja pozycji, nowe listy.
 - **Narzędzia dla Assist (LLM)**: agent konwersacji w HA (Anthropic, OpenAI, Google, Ollama i inne) może czytać listy, dodawać produkty z ilością i kategorią, dodawać zadania z terminem i osobą, odhaczać i usuwać pozycje. Opis w sekcji [Assist i agenci konwersacji](#assist-i-agenci-konwersacji).
 - **Zmiany na żywo**: integracja ma stałe połączenie WebSocket z OurMatters. Zmiana z aplikacji web, telefonu czy od agenta AI pojawia się w HA w ułamku sekundy (w teście 0,05 s).
@@ -62,16 +63,16 @@ Plik karty (`custom_components/ourmatters/frontend/ourmatters-card.js`) jest cz�
 
 ### Przejście z komponentu `tasks`
 
-Do wersji 0.2.0 integracja miała domenę `tasks` i kartę `custom:tasks-card`. Home Assistant nie przenosi konfiguracji między domenami, więc:
+Do wersji 0.3.0 integracja miała domenę `tasks` i kartę `custom:tasks-card`. Home Assistant nie przenosi konfiguracji między domenami, więc:
 
 1. Usuń wpisy starej integracji OurMatters i katalog `<config>/custom_components/tasks`.
-2. Zainstaluj tę wersję, uruchom ponownie HA i dodaj integrację od nowa (krok 3). Listy są na serwerze OurMatters, więc nic z nich nie zginie. Opcję edycji z karty ustaw ponownie.
+2. Zainstaluj tę wersję, uruchom ponownie HA i dodaj integrację od nowa (krok 3). Listy i Magazyn są na serwerze OurMatters, więc nic z nich nie zginie. Opcje integracji ustaw ponownie.
 3. Popraw automatyzacje, skrypty i dashboardy:
 
 | Było | Jest |
 | --- | --- |
-| `tasks.add_item`, `tasks.complete_item` | `ourmatters.add_item`, `ourmatters.complete_item` |
-| `tasks_item_added`, `tasks_item_completed`, `tasks_item_updated`, `tasks_item_removed` | `ourmatters_item_added`, `ourmatters_item_completed`, `ourmatters_item_updated`, `ourmatters_item_removed` |
+| akcje `tasks.…`, np. `tasks.add_item`, `tasks.adjust_stock` | `ourmatters.…`, np. `ourmatters.add_item`, `ourmatters.adjust_stock` |
+| zdarzenia `tasks_item_…` i `tasks_product_…` | `ourmatters_item_…` i `ourmatters_product_…` |
 | `custom:tasks-card` | `custom:ourmatters-card` (usuń też stare `entry_id`, jeśli było ustawione) |
 | narzędzia Assist `tasks_…` | `ourmatters_…`; w ustawieniach agenta zaznacz ponownie API „OurMatters <przestrzeń>” |
 
@@ -94,6 +95,8 @@ Adres serwera musi być osiągalny i z HA (wywołania API, WebSocket), i z przeg
 | Otwarte zadania | `sensor.ourmatters_dom_open_tasks` | Otwarte pozycje na listach typu „todo”. Atrybuty: `lists` (liczba na listę), `items` (do 20 tytułów) |
 | Zadania po terminie | `sensor.ourmatters_dom_overdue_tasks` | Termin bez godziny obowiązuje do końca dnia |
 | Do kupienia | `sensor.ourmatters_dom_to_buy` | Otwarte pozycje na listach zakupów |
+| Brakujące produkty | `sensor.ourmatters_dom_out_of_stock_products` | Stałe produkty ze stanem 0. Atrybuty: `lists` (liczba na listę), `items` (do 20 nazw) |
+| Stan produktu | `number.ourmatters_dom_mleko` | Tylko dla list wybranych w opcjach, zob. [Magazyn](#encje-ze-stanem-produktów) |
 
 Nowe listy w OurMatters od razu dostają encję, a usunięte i zarchiwizowane znikają.
 
@@ -121,6 +124,7 @@ Wbudowane widoki HA nie pokazują ilości, kategorii, sklepu, priorytetu ani oso
 | `notes` | | Notatka |
 | `ha_entity_id` | | Powiązana encja HA, np. sensor pralki |
 | `skip_if_exists` | | Nie dodawaj, jeśli na liście jest już otwarta pozycja o tej nazwie |
+| `save_as_product` | | Tylko listy zakupów: zapisz też jako stały produkt w [Magazynie](#magazyn). Razem z `skip_if_exists` zapisuje pozycję, która już jest na liście |
 
 Akcja może zwrócić odpowiedź (`response_variable`) z utworzoną pozycją i polem `created`.
 
@@ -143,6 +147,21 @@ data:
 | `item` | tak | Nazwa (bez wielkości liter) albo identyfikator pozycji |
 | `done` | | `false` przywraca pozycję; domyślnie `true` |
 
+### `ourmatters.adjust_stock`
+
+Zmienia stan stałego produktu. Podaj dokładnie jedno z pól `delta` i `stock`.
+
+| Pole | Wymagane | Opis |
+| --- | --- | --- |
+| `entity_id` | tak | Encja `todo` listy zakupów |
+| `product` | tak | Pełna nazwa (bez wielkości liter) albo identyfikator produktu |
+| `delta` | | O ile zmienić, np. `-1` po zużyciu jednej sztuki. Stan nie spada poniżej zera |
+| `stock` | | Policzony stan |
+
+### `ourmatters.get_products`
+
+Zwraca (`response_variable`) stałe produkty listy: `list` i `products` z polami `id`, `name`, `stock`, `category`, `on_list`. Pole `out_of_stock: true` zostawia tylko brakujące.
+
 Standardowe akcje `todo.add_item`, `todo.update_item`, `todo.remove_item` i `todo.get_items` też działają na listach OurMatters.
 
 ## Zdarzenia
@@ -153,8 +172,12 @@ Standardowe akcje `todo.add_item`, `todo.update_item`, `todo.remove_item` i `tod
 | `ourmatters_item_completed` | Pozycja oznaczona jako zrobiona |
 | `ourmatters_item_updated` | Inna zmiana pozycji; pole `changed` zawiera listę zmienionych pól |
 | `ourmatters_item_removed` | Usunięcie pozycji |
+| `ourmatters_product_stock_changed` | Zmiana stanu produktu w Magazynie, także po odhaczeniu na liście |
+| `ourmatters_product_out_of_stock` | Stan produktu spadł do zera (razem z poprzednim zdarzeniem) |
 
-Dane zdarzenia: `space_id`, `list_id`, `list_name`, `list_type`, `entity_id` (encja todo), `item_id`, `title`, `status`, `quantity`, `unit`, `due_at`, `assignee_id`, `ha_entity_id`, `actor`.
+Dane zdarzeń o produktach: `space_id`, `list_id`, `list_name`, `entity_id` (encja todo listy), `product_id`, `name`, `old_stock`, `new_stock`, `actor`. Nowy produkt i zmiana nazwy nie wywołują tych zdarzeń.
+
+Dane zdarzeń o pozycjach: `space_id`, `list_id`, `list_name`, `list_type`, `entity_id` (encja todo), `item_id`, `title`, `status`, `quantity`, `unit`, `due_at`, `assignee_id`, `ha_entity_id`, `actor`.
 
 `actor` mówi, kto zmienił pozycję, np. `user:<id>:ourmatters-web` (aplikacja web) albo `user:<id>:ourmatters-home-assistant|ha:user:Marcin` (użytkownik HA). Pozwala to np. nie reagować na zmiany wykonane przez samą automatyzację.
 
@@ -212,6 +235,55 @@ actions:
       message: "Dodano: {{ trigger.event.data.title }}"
 ```
 
+## Magazyn
+
+Lista zakupów ma stałe produkty ze stanem w sztukach. Pozycja o nazwie stałego produktu sama się z nim łączy, a jej odhaczenie dokłada sztuki do stanu (pozycja na wagę albo objętość, np. „500 g”, liczy się jako jedna). Na listę nic nie trafia samo. Potrzebny jest serwer z Magazynem; ze starszym integracja działa jak dotąd, a Magazyn jest pusty.
+
+### Encje ze stanem produktów
+
+Domyślnie wyłączone, bo każdy produkt to osobna encja. Sensor, akcje, zdarzenia, karta i Assist działają bez nich.
+
+Ustawienia → Urządzenia oraz usługi → OurMatters → koło zębate → **Encje ze stanem produktów z tych list**: zaznacz listy. Każdy ich stały produkt dostanie encję `number` do odczytu i zmiany stanu. Encja zostaje po zmianie nazwy produktu, a znika razem z nim albo po odznaczeniu listy.
+
+### Automatyzacje
+
+Naklejka NFC na szafce odejmuje jedną sztukę:
+
+```yaml
+alias: Zużyta tabletka do zmywarki
+triggers:
+  - trigger: tag
+    tag_id: tabletki-do-zmywarki
+actions:
+  - action: ourmatters.adjust_stock
+    data:
+      entity_id: todo.ourmatters_dom_spozywcze
+      product: Tabletki do zmywarki
+      delta: -1
+```
+
+Tak samo działa przycisk Zigbee albo koniec cyklu zmywarki; zmienia się tylko wyzwalacz.
+
+Produkt, który się skończył, trafia na swoją listę zakupów:
+
+```yaml
+alias: Skończyło się, dodaj do zakupów
+mode: queued
+triggers:
+  - trigger: event
+    event_type: ourmatters_product_out_of_stock
+actions:
+  - action: ourmatters.add_item
+    data:
+      entity_id: "{{ trigger.event.data.entity_id }}"
+      title: "{{ trigger.event.data.name }}"
+      skip_if_exists: true
+```
+
+`mode: queued` jest potrzebne, gdy kilka produktów skończy się naraz. Aby automatyzacja dotyczyła jednego produktu, dodaj do wyzwalacza `event_data` z `name`.
+
+Zdarzenia powstają z kanału na żywo. Zmiany z czasu, gdy HA nie działał, widać w stanie, ale nie wywołują zdarzeń.
+
 ## Karta `custom:ourmatters-card`
 
 Karta jest dostępna po instalacji komponentu: Edytuj dashboard → Dodaj kartę → **OurMatters**. Ma też edytor wizualny.
@@ -249,12 +321,13 @@ types: [todo]
 **Widoki karty:**
 
 1. **Listy**: kafelki z ikoną, nazwą i liczbą otwartych pozycji, przycisk „Nowa lista” (z wyborem ikony, typu i tego, czy lista zakupów grupuje produkty według kategorii).
-2. **Zakupy**: szybkie dodawanie (nazwa, ilość, jednostka, kategoria), pozycje pogrupowane według kategorii w kolejności alejek, kupione zwinięte na dole z przyciskiem usunięcia. Przycisk obok tytułu ukrywa albo pokazuje kategorie tej listy, dla wszystkich osób i we wszystkich aplikacjach.
-3. **Zadania**: szybkie dodawanie z terminem, sortowanie według terminu i priorytetu, grupa „Po terminie”, osoba przypisana.
-4. **Edycja pozycji** (kliknięcie w pozycję): pola zależne od typu listy, przeniesienie do innej listy tego typu, usunięcie.
-5. **Ikona listy**: kliknięcie ikony obok tytułu otwartej listy otwiera wybór ikony (natywny `ha-icon-picker`, gdy HA go udostępni, inaczej pole `mdi:…` z podglądem). Zmiana jest widoczna od razu w aplikacji web i na encji `todo`.
+2. **Zakupy**: szybkie dodawanie (okrągła ikona z wyborem kategorii, nazwa, ilość, jednostka), pozycje pogrupowane według kategorii w kolejności alejek, z ikonami w nagłówkach, kupione zwinięte na dole z przyciskiem usunięcia. Przycisk obok tytułu ukrywa albo pokazuje kategorie tej listy, dla wszystkich osób i we wszystkich aplikacjach. Pozycje połączone ze stałym produktem mają ikonę pudełka.
+3. **Magazyn** (ikona pudełka obok tytułu listy zakupów): szukanie i dodawanie produktów, filtr „Brakuje”, stan z przyciskami „−” i „+” oraz koszyk, który dokłada jedną sztukę na listę. Pozycji na wagę albo objętość („2 l”) koszyk nie zmienia, tylko o niej informuje. Kliknięcie nazwy otwiera edycję nazwy, kategorii i stanu.
+4. **Zadania**: szybkie dodawanie z terminem, sortowanie według terminu i priorytetu, grupa „Po terminie”, osoba przypisana.
+5. **Edycja pozycji** (kliknięcie w pozycję): pola zależne od typu listy, zapisanie jako stały produkt, przeniesienie do innej listy tego typu, usunięcie.
+6. **Ikona listy**: kliknięcie ikony obok tytułu otwartej listy otwiera wybór ikony (natywny `ha-icon-picker`, gdy HA go udostępni, inaczej pole `mdi:…` z podglądem). Zmiana jest widoczna od razu w aplikacji web i na encji `todo`.
 
-Karta nie łączy się z OurMatters bezpośrednio, tylko przez komendy WebSocket HA (`ourmatters/lists`, `ourmatters/items`, `ourmatters/item/create`, `ourmatters/item/update`, `ourmatters/item/delete`, `ourmatters/list/create`, `ourmatters/list/update`, `ourmatters/subscribe`). Nie trzeba więc wystawiać API dla przeglądarki ani logować się drugi raz.
+Karta nie łączy się z OurMatters bezpośrednio, tylko przez komendy WebSocket HA (`ourmatters/lists`, `ourmatters/items`, `ourmatters/item/create`, `ourmatters/item/update`, `ourmatters/item/delete`, `ourmatters/list/create`, `ourmatters/list/update`, `ourmatters/products`, `ourmatters/product/create`, `update`, `delete`, `stock` i `buy`, `ourmatters/subscribe`). Nie trzeba więc wystawiać API dla przeglądarki ani logować się drugi raz.
 
 ## Assist i agenci konwersacji
 
@@ -267,6 +340,10 @@ Każdy wpis integracji rejestruje w HA API LLM o nazwie **„OurMatters <przestr
 | `ourmatters_add_items` | Dodaje kilka pozycji naraz. Pozycji otwartej już na liście nie dubluje, najwyżej zmienia jej ilość |
 | `ourmatters_complete_items` | Odhacza pozycje albo przywraca je (`done: false`) |
 | `ourmatters_remove_items` | Usuwa pozycje na stałe, tylko na wyraźną prośbę |
+| `ourmatters_get_products` | Stałe produkty ze stanem: „ile mamy mleka?”, „czego brakuje?” |
+| `ourmatters_adjust_stock` | Zmienia stan: „zużyłem dwa jajka” (`delta: -2`), „zostały trzy” (`stock: 3`). Zakupy się odhacza, bo odhaczenie samo zwiększa stan |
+
+`ourmatters_add_items` ma w pozycji pole `save_as_product`. Agent ma je ustawiać tylko na prośbę („zawsze to kupujemy”, „dodaj do magazynu”), a składniki z przepisu dodawać zwyczajnie. Kategorii pozycji połączonej z produktem narzędzie nie zmienia.
 
 Nazwy list i pozycji są dopasowywane bez wielkości liter i z tolerancją polskiej odmiany („z listy zakupów”, „odhacz mleka”). Gdy czegoś nie ma, narzędzie zwraca modelowi listę dostępnych nazw, więc agent może dopytać albo poprawić się sam.
 
@@ -292,7 +369,7 @@ Test: ikona Assist w prawym górnym rogu → napisz „co mam na liście zakupó
 
 - Wszyscy użytkownicy HA działają przez jeden token integracji, czyli z rolą jej właściciela w przestrzeni. Obserwator (`viewer`) w OurMatters może w HA tylko czytać.
 - W ChangeLog OurMatters każda zmiana z HA ma aktora z nazwą użytkownika HA (`|ha:user:<nazwa>`), a zmiany z automatyzacji `|ha:automation`.
-- Opcja **„Edycja z karty tylko dla administratorów HA”** (Ustawienia → Urządzenia oraz usługi → OurMatters → koło zębate): pozostali użytkownicy HA widzą na karcie tylko podgląd. Dotyczy karty; akcje i encje `todo` podlegają zwykłym uprawnieniom HA.
+- Opcja **„Edycja z karty tylko dla administratorów HA”** (Ustawienia → Urządzenia oraz usługi → OurMatters → koło zębate): pozostali użytkownicy HA widzą na karcie tylko podgląd. Dotyczy karty, także Magazynu; akcje i encje `todo` podlegają zwykłym uprawnieniom HA.
 - Token integracji nie może zarządzać kontem ani uprawnieniami w OurMatters (tworzyć tokenów, zapraszać osób, usuwać list i przestrzeni).
 - Dostęp odwołasz, usuwając wpis integracji w HA. Wylogowanie wszystkich sesji jest po stronie OurMatters (wygaśnięcie refresh tokenu).
 
@@ -326,7 +403,7 @@ Budowanie karty (wynik trafia do `custom_components/ourmatters/frontend/ourmatte
 cd ha-card; npm ci; npm run build
 ```
 
-Test end-to-end z prawdziwym HA w Dockerze: [tests/e2e_ha.py](tests/e2e_ha.py). Wymaga świeżego HA (onboarding) i pustej instancji OurMatters w jednej sieci Dockera. Przechodzi onboarding HA, konfigurację z logowaniem OAuth, encje, akcje `ourmatters.*` i `todo.*`, zmiany na żywo w obie strony, zdarzenia i komendy karty.
+Test end-to-end z prawdziwym HA w Dockerze: [tests/e2e_ha.py](tests/e2e_ha.py). Wymaga świeżego HA (onboarding) i pustej instancji OurMatters w jednej sieci Dockera. Przechodzi onboarding HA, konfigurację z logowaniem OAuth, encje, akcje `ourmatters.*` i `todo.*`, zmiany na żywo w obie strony, zdarzenia, komendy karty i Magazyn. Narzędzia Assist woła przez wbudowaną integrację HA Model Context Protocol Server. Adres `<adres HA>/auth/external/callback` musi być w `OM_HA_REDIRECT_URIS`, a HA działać bez integracji My Home Assistant.
 
 ```powershell
 python tests/e2e_ha.py http://localhost:8123 http://localhost:8090 http://caddy:8128
@@ -339,6 +416,8 @@ Narzędzia Assist (`llm_api.py`) testuje skrypt na bibliotekach prawdziwego HA z
 ```powershell
 docker run --rm -v "${PWD}:/src" -w /src --entrypoint python ghcr.io/home-assistant/home-assistant:2026.11.2 tests/test_llm.py
 ```
+
+Tak samo uruchamia się `tests/test_magazyn.py`: zdarzenia i stan koordynatora, koszyk z karty, starszy serwer.
 
 ## Decyzje techniczne
 

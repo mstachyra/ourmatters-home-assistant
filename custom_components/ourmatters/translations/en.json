@@ -44,9 +44,10 @@
     "step": {
       "init": {
         "title": "OurMatters options",
-        "data": { "admin_only_write": "Only HA administrators can edit from the card" },
+        "data": { "admin_only_write": "Only HA administrators can edit from the card", "product_lists": "Create stock entities for products of these lists" },
         "data_description": {
-          "admin_only_write": "Other HA users can only view lists on the ourmatters-card. Everyone edits with the integration owner's token."
+          "admin_only_write": "Other HA users can only view lists on the ourmatters-card. Everyone edits with the integration owner's token.",
+          "product_lists": "Every standing product of a selected list becomes a number entity with its stock. Everything else works without them."
         }
       }
     }
@@ -55,7 +56,8 @@
     "sensor": {
       "open_tasks": { "name": "Open tasks" },
       "overdue_tasks": { "name": "Overdue tasks" },
-      "to_buy": { "name": "To buy" }
+      "to_buy": { "name": "To buy" },
+      "missing_products": { "name": "Out-of-stock products" }
     }
   },
   "services": {
@@ -73,7 +75,8 @@
         "priority": { "name": "Priority", "description": "To-do lists only: 0 none … 3 high." },
         "assignee": { "name": "Assignee", "description": "To-do lists only: name or e-mail of a space member." },
         "ha_entity_id": { "name": "Linked entity", "description": "HA entity linked to the task, e.g. a washing machine sensor." },
-        "skip_if_exists": { "name": "Skip duplicate", "description": "Do not add if an open item with this title is already on the list." }
+        "skip_if_exists": { "name": "Skip duplicate", "description": "Do not add if an open item with this title is already on the list." },
+        "save_as_product": { "name": "Save as standing product", "description": "Shopping lists only: also keep it in the list's pantry, with stock." }
       }
     },
     "complete_item": {
@@ -83,6 +86,24 @@
         "entity_id": { "name": "List", "description": "To-do entity of an OurMatters list." },
         "item": { "name": "Item", "description": "Item title or id." },
         "done": { "name": "Done", "description": "Turn off to reopen the item." }
+      }
+    },
+    "adjust_stock": {
+      "name": "Adjust stock",
+      "description": "Changes the stock of a standing product. Give either a change or the counted stock.",
+      "fields": {
+        "entity_id": { "name": "List", "description": "To-do entity of an OurMatters shopping list." },
+        "product": { "name": "Product", "description": "Full product name or id." },
+        "delta": { "name": "Change", "description": "How many pieces to add, e.g. -1 when one was used up." },
+        "stock": { "name": "Stock", "description": "Counted number of pieces." }
+      }
+    },
+    "get_products": {
+      "name": "Get products",
+      "description": "Returns the standing products of a shopping list with their stock.",
+      "fields": {
+        "entity_id": { "name": "List", "description": "To-do entity of an OurMatters shopping list." },
+        "out_of_stock": { "name": "Only out of stock", "description": "Return only products with no stock." }
       }
     }
   }

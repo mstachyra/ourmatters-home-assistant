@@ -53,14 +53,31 @@ export interface Item {
   category_id: string | null;
   store_id: string | null;
   completed_at: string | null;
+  /** Stały produkt o tej nazwie; starszy serwer nie zwraca pola. */
+  product_id?: string | null;
   version: number;
   created_at: string;
+}
+
+/** Stały produkt z Magazynu listy zakupów. */
+export interface Product {
+  id: string;
+  list_id: string;
+  name: string;
+  category_id: string | null;
+  stock: number;
+  version: number;
 }
 
 export interface Catalog {
   id: string;
   name: string;
   sort_order: number;
+}
+
+export interface Category extends Catalog {
+  /** Jedno emoji; starszy serwer nie zwraca pola. */
+  icon?: string;
 }
 
 export interface Member {
@@ -80,10 +97,20 @@ export interface ListsResult {
 export interface ItemsResult {
   list: TaskList;
   items: Item[];
-  categories: Catalog[];
+  categories: Category[];
   stores: Catalog[];
   members: Member[];
   can_write: boolean;
+}
+
+export interface ProductsResult {
+  products: Product[];
+}
+
+export interface BuyResult {
+  item: Item;
+  /** `false`: pozycja jest na wagę albo objętość, więc jej ilość została. */
+  changed: boolean;
 }
 
 export interface LiveEvent {

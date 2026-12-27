@@ -23,7 +23,7 @@ from .coordinator import OurMattersCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.TODO, Platform.SENSOR]
+PLATFORMS = [Platform.TODO, Platform.SENSOR, Platform.NUMBER]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_URL = "/ourmatters_static/ourmatters-card.js"
@@ -77,7 +77,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TasksConfigEntry) -> boo
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: TasksConfigEntry) -> None:
-    """Opcje czyta się przy każdej komendzie, więc przeładowanie nie jest potrzebne."""
+    """Uprawnienia czyta się przy każdej komendzie, a encje produktów dopasowuje słuchacz koordynatora."""
+    entry.runtime_data.coordinator.async_update_listeners()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TasksConfigEntry) -> bool:

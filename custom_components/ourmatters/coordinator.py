@@ -24,6 +24,8 @@ from .const import (
     EVENT_ITEM_COMPLETED,
     EVENT_ITEM_REMOVED,
     EVENT_ITEM_UPDATED,
+    EVENT_PRODUCT_OUT_OF_STOCK,
+    EVENT_PRODUCT_STOCK_CHANGED,
     FALLBACK_REFRESH_MINUTES,
 )
 
@@ -38,6 +40,11 @@ class SpaceState:
     categories: list[dict] = field(default_factory=list)
     stores: list[dict] = field(default_factory=list)
     members: list[dict] = field(default_factory=list)
+    # Magazyny: stałe produkty list zakupów, alfabetycznie.
+    products: dict[str, list[dict]] = field(default_factory=dict)
+
+    def product(self, product_id: str) -> dict | None:
+        return next((p for products in self.products.values() for p in products if p["id"] == product_id), None)
 
     def item(self, item_id: str) -> dict | None:
         for items in self.items.values():
@@ -52,6 +59,10 @@ class SpaceState:
 
 def _sorted(items: list[dict]) -> list[dict]:
     return sorted(items, key=lambda i: (i["position"], i["created_at"]))
+
+
+def _sorted_products(products: list[dict]) -> list[dict]:
+    return sorted(products, key=lambda p: p["name"].casefold())
 
 
 class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
@@ -85,7 +96,11 @@ class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
                 self.api.stores(self.space_id),
                 self.api.members(self.space_id),
             )
-            item_lists = await asyncio.gather(*(self.api.items(lst["id"]) for lst in lists))
+            shopping = [lst["id"] for lst in lists if lst["type"] == "shopping"]
+            item_lists, product_lists = await asyncio.gather(
+                asyncio.gather(*(self.api.items(lst["id"]) for lst in lists)),
+                asyncio.gather(*(self.api.products(list_id) for list_id in shopping)),
+            )
         except AuthError as err:
             raise ConfigEntryAuthFailed("Token OurMatters został odrzucony") from err
         except ApiError as err:
@@ -97,6 +112,7 @@ class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
             categories=categories,
             stores=stores,
             members=members,
+            products={list_id: _sorted_products(rows) for list_id, rows in zip(shopping, product_lists, strict=True)},
         )
 
     # --- WebSocket ---
@@ -143,8 +159,10 @@ class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
         state = copy.copy(self.data)
         state.lists = dict(state.lists)
         state.items = dict(state.items)
+        state.products = dict(state.products)
         entity, op, data = ev["entity"], ev["op"], ev.get("data")
         fired: tuple[str, dict, dict | None] | None = None
+        stock: tuple[dict, dict] | None = None
 
         if entity == "item":
             old = state.item(ev["id"])
@@ -167,15 +185,40 @@ class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
             if op == "delete" or (data and data.get("archived")):
                 state.lists.pop(ev["id"], None)
                 state.items.pop(ev["id"], None)
+                state.products.pop(ev["id"], None)
             elif data:
+                if op == "update" and ev["id"] not in state.lists:
+                    # Lista wróciła z archiwum: jej pozycji i produktów nie ma w zdarzeniu.
+                    self.hass.async_create_task(self.async_request_refresh())
                 state.lists[ev["id"]] = data
                 state.items.setdefault(ev["id"], [])
+        elif entity == "product":
+            old = state.product(ev["id"])
+            list_id = (data or {}).get("list_id") or (old or {}).get("list_id")
+            rows = [p for p in state.products.get(list_id, []) if p["id"] != ev["id"]]
+            if op == "delete":
+                # Pozycje zostają jako zwykłe; API nie wysyła o tym osobnych zdarzeń.
+                if list_id in state.items:
+                    state.items[list_id] = [{**i, "product_id": None} if i.get("product_id") == ev["id"] else i for i in state.items[list_id]]
+            elif data:
+                if old is not None and old["version"] > data["version"]:
+                    data = old
+                rows.append(data)
+                if old is not None and old["stock"] != data["stock"]:
+                    stock = (data, old)
+            if list_id in state.lists:
+                state.products[list_id] = _sorted_products(rows)
         elif entity in ("category", "store"):
             key = "categories" if entity == "category" else "stores"
             rows = [r for r in getattr(state, key) if r["id"] != ev["id"]]
             if op != "delete" and data:
                 rows.append(data)
             setattr(state, key, sorted(rows, key=lambda r: (r["sort_order"], r["name"])))
+            if entity == "category" and op == "delete":
+                # API czyści kategorię pozycji i produktów bez osobnych zdarzeń.
+                clear = lambda r: {**r, "category_id": None} if r.get("category_id") == ev["id"] else r  # noqa: E731
+                state.items = {lid: [clear(i) for i in items] for lid, items in state.items.items()}
+                state.products = {lid: [clear(p) for p in products] for lid, products in state.products.items()}
         elif entity == "member":
             members = [m for m in state.members if m["user_id"] != ev["id"]]
             if op != "delete" and data:
@@ -190,19 +233,41 @@ class OurMattersCoordinator(DataUpdateCoordinator[SpaceState]):
             cb(ev)
         if fired:
             self._fire(ev, *fired)
+        if stock:
+            self._fire_stock(ev, *stock)
+
+    def _todo_entity_id(self, list_id: str | None) -> str | None:
+        if not list_id:
+            return None
+        return er.async_get(self.hass).async_get_entity_id("todo", DOMAIN, f"{self.config_entry.unique_id}_{list_id}")
+
+    def _fire_stock(self, ev: dict, product: dict, old: dict) -> None:
+        list_id = product["list_id"]
+        payload = {
+            "space_id": self.space_id,
+            "list_id": list_id,
+            "list_name": self.data.lists.get(list_id, {}).get("name"),
+            "entity_id": self._todo_entity_id(list_id),
+            "product_id": product["id"],
+            "name": product["name"],
+            "old_stock": old["stock"],
+            "new_stock": product["stock"],
+            "actor": ev.get("actor"),
+        }
+        self.hass.bus.async_fire(EVENT_PRODUCT_STOCK_CHANGED, payload)
+        if product["stock"] == 0:
+            self.hass.bus.async_fire(EVENT_PRODUCT_OUT_OF_STOCK, payload)
 
     def _fire(self, ev: dict, event_type: str, item: dict | None, old: dict | None) -> None:
         item = item or {}
         list_id = item.get("list_id")
         lst = self.data.lists.get(list_id or "", {})
-        ent_reg = er.async_get(self.hass)
-        entity_id = ent_reg.async_get_entity_id("todo", DOMAIN, f"{self.config_entry.unique_id}_{list_id}") if list_id else None
         payload: dict[str, Any] = {
             "space_id": self.space_id,
             "list_id": list_id,
             "list_name": lst.get("name"),
             "list_type": lst.get("type"),
-            "entity_id": entity_id,
+            "entity_id": self._todo_entity_id(list_id),
             "item_id": ev["id"],
             "title": item.get("title"),
             "status": item.get("status"),

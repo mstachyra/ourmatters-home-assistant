@@ -7,6 +7,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
+import uuid
 
 import aiohttp
 
@@ -44,10 +45,12 @@ class OurMattersApi:
         self._token = token_getter
         self._ssl = None if verify_ssl else False
 
-    async def request(self, method: str, path: str, *, actor: str | None = None, **kwargs: Any) -> Any:
+    async def request(self, method: str, path: str, *, actor: str | None = None, version: int | None = None, **kwargs: Any) -> Any:
         headers = {"Authorization": f"Bearer {await self._token()}"}
         if actor:
             headers[ACTOR_HEADER] = actor
+        if version is not None:
+            headers["If-Match"] = f'"{version}"'
         if self._ssl is not None:
             kwargs["ssl"] = self._ssl
         try:
@@ -84,6 +87,15 @@ class OurMattersApi:
     async def items(self, list_id: str) -> list[dict]:
         return await self.request("GET", f"/api/lists/{list_id}/items")
 
+    async def products(self, list_id: str) -> list[dict]:
+        """Stałe produkty listy zakupów (Magazyn). Starszy serwer ich nie zna: wtedy lista jest pusta."""
+        try:
+            return await self.request("GET", f"/api/lists/{list_id}/products")
+        except ApiError as err:
+            if err.status == 404:
+                return []
+            raise
+
     async def categories(self, space_id: str) -> list[dict]:
         return await self.request("GET", f"/api/spaces/{space_id}/categories")
 
@@ -98,8 +110,8 @@ class OurMattersApi:
     async def create_item(self, list_id: str, data: dict, actor: str | None = None) -> dict:
         return await self.request("POST", f"/api/lists/{list_id}/items", json=data, actor=actor)
 
-    async def update_item(self, item_id: str, data: dict, actor: str | None = None) -> dict:
-        return await self.request("PATCH", f"/api/items/{item_id}", json=data, actor=actor)
+    async def update_item(self, item_id: str, data: dict, actor: str | None = None, version: int | None = None) -> dict:
+        return await self.request("PATCH", f"/api/items/{item_id}", json=data, actor=actor, version=version)
 
     async def delete_item(self, item_id: str, actor: str | None = None) -> None:
         await self.request("DELETE", f"/api/items/{item_id}", actor=actor)
@@ -112,6 +124,25 @@ class OurMattersApi:
 
     async def update_list(self, list_id: str, data: dict, actor: str | None = None) -> dict:
         return await self.request("PATCH", f"/api/lists/{list_id}", json=data, actor=actor)
+
+    async def create_product(self, list_id: str, data: dict, actor: str | None = None) -> dict:
+        return await self.request("POST", f"/api/lists/{list_id}/products", json=data, actor=actor)
+
+    async def update_product(self, product_id: str, data: dict, actor: str | None = None) -> dict:
+        return await self.request("PATCH", f"/api/products/{product_id}", json=data, actor=actor)
+
+    async def delete_product(self, product_id: str, actor: str | None = None) -> None:
+        await self.request("DELETE", f"/api/products/{product_id}", actor=actor)
+
+    async def change_stock(self, product_id: str, change: dict, actor: str | None = None) -> dict:
+        """`change`: {"delta": -1} albo {"set": 3}. Stałe `id` sprawia, że ponowienie nie policzy zmiany drugi raz."""
+        body = {"id": str(uuid.uuid4()), **change}
+        try:
+            return await self.request("POST", f"/api/products/{product_id}/stock", json=body, actor=actor)
+        except ApiError as err:
+            if err.status != 0:
+                raise
+            return await self.request("POST", f"/api/products/{product_id}/stock", json=body, actor=actor)
 
     # --- Zdarzenia na żywo ---
 

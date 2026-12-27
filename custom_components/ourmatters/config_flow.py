@@ -15,13 +15,14 @@ except ImportError:  # pragma: no cover
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
-from homeassistant.helpers import config_entry_oauth2_flow
+from homeassistant.helpers import config_entry_oauth2_flow, selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import oauth
 from .api import ApiError, OurMattersApi
 from .const import (
     CONF_ADMIN_ONLY_WRITE,
+    CONF_PRODUCT_LISTS,
     CONF_SPACE_ID,
     CONF_SPACE_NAME,
     CONF_URL,
@@ -160,13 +161,24 @@ class OurMattersConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, d
 
 
 class OurMattersOptionsFlow(OptionsFlow):
-    """Opcje: kto może edytować listy z karty dashboardu."""
+    """Opcje: kto może edytować listy z karty i których list produkty są encjami."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        current = self.config_entry.options.get(CONF_ADMIN_ONLY_WRITE, False)
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema({vol.Required(CONF_ADMIN_ONLY_WRITE, default=current): bool}),
-        )
+            return self.async_create_entry(data={**options, **user_input})
+        schema: dict = {vol.Required(CONF_ADMIN_ONLY_WRITE, default=options.get(CONF_ADMIN_ONLY_WRITE, False)): bool}
+        # Bez połączenia nazwy list są nieznane: pole znika, a dotychczasowy wybór zostaje.
+        if (runtime := getattr(self.config_entry, "runtime_data", None)) is not None:
+            shopping = [lst for lst in runtime.coordinator.data.lists.values() if lst["type"] == "shopping"]
+            ids = {lst["id"] for lst in shopping}
+            schema[vol.Optional(CONF_PRODUCT_LISTS, default=[i for i in options.get(CONF_PRODUCT_LISTS, []) if i in ids])] = (
+                selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[selector.SelectOptionDict(value=lst["id"], label=lst["name"]) for lst in shopping],
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                )
+            )
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))

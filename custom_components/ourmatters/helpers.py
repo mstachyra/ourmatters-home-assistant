@@ -99,6 +99,29 @@ def find_member(state: SpaceState, name: str) -> dict | None:
     return match_row(state.members, name, "display_name") or match_row(state.members, name, "email")
 
 
+PIECE_UNITS = {"", "szt", "sztuka", "sztuki", "sztuk", "opak", "opakowanie", "opakowania", "opakowań"}
+
+
+def counts_pieces(item: dict) -> bool:
+    """Czy ilość pozycji to sztuki (jak w api/app/stock.py). „500 g” i „1,5” to nie sztuki, a brak ilości to jedna."""
+    quantity = item.get("quantity")
+    unit = (item.get("unit") or "").strip().casefold().rstrip(".")
+    return unit in PIECE_UNITS and (quantity is None or float(quantity).is_integer())
+
+
+def find_product(products: list[dict], ref: str) -> dict | None:
+    """Stały produkt po `id` albo pełnej nazwie."""
+    return next((p for p in products if p["id"] == ref), None) or next((p for p in products if fold(p["name"]) == fold(ref)), None)
+
+
+def describe_product(state: SpaceState, lst: dict, product: dict) -> dict[str, Any]:
+    out: dict[str, Any] = {"name": product["name"], "stock": product["stock"]}
+    if uses_categories(lst) and (cat := next((c for c in state.categories if c["id"] == product.get("category_id")), None)):
+        out["category"] = cat["name"]
+    out["on_list"] = any(i.get("product_id") == product["id"] and i["status"] == "open" for i in state.items.get(lst["id"], []))
+    return out
+
+
 def uses_categories(lst: dict) -> bool:
     """Lista zakupów z włączonymi kategoriami. Starszy serwer nie zwraca pola: wtedy są włączone."""
     return lst["type"] == "shopping" and lst.get("show_categories", True)
@@ -118,9 +141,11 @@ def build_item_body(state: SpaceState, lst: dict, data: dict[str, Any]) -> dict[
             cat = match_row(state.categories, data["category"])
             if cat is None:
                 raise ServiceValidationError(
-                    f"Nieznana kategoria „{data['category']}”. Dostępne: {', '.join(c['name'] for c in state.categories)}"
+                    f"Nieznana kategoria „{data['category']}”. Dostępne: {'; '.join(c['name'] for c in state.categories)}"
                 )
             body["category_id"] = cat["id"]
+        if data.get("save_as_product"):
+            body["save_product"] = True
     else:
         if data.get("due") is not None:
             body["due_at"] = due_to_api(data["due"])

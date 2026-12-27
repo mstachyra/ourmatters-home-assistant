@@ -1,4 +1,4 @@
-"""Sensory przestrzeni: otwarte zadania, zadania po terminie, pozycje do kupienia."""
+"""Sensory przestrzeni: otwarte zadania, zadania po terminie, pozycje do kupienia, produkty bez zapasu."""
 
 from __future__ import annotations
 
@@ -41,15 +41,23 @@ def _overdue(state: SpaceState) -> list[tuple[dict, dict]]:
     return out
 
 
+def _missing(state: SpaceState) -> list[tuple[dict, dict]]:
+    return [(lst, p) for lst in state.lists.values() for p in state.products.get(lst["id"], []) if p["stock"] == 0]
+
+
 @dataclass(frozen=True, kw_only=True)
 class TasksSensorDescription(SensorEntityDescription):
     select: Callable[[SpaceState], list[tuple[dict, dict]]]
+    label: str = "title"
 
 
 SENSORS = (
     TasksSensorDescription(key="open_tasks", translation_key="open_tasks", icon="mdi:clipboard-list-outline", select=lambda s: _open(s, "todo")),
     TasksSensorDescription(key="overdue_tasks", translation_key="overdue_tasks", icon="mdi:clipboard-alert-outline", select=_overdue),
     TasksSensorDescription(key="to_buy", translation_key="to_buy", icon="mdi:cart-outline", select=lambda s: _open(s, "shopping")),
+    TasksSensorDescription(
+        key="missing_products", translation_key="missing_products", icon="mdi:package-variant", select=_missing, label="name"
+    ),
 )
 
 
@@ -78,4 +86,4 @@ class TasksSensor(OurMattersEntity, SensorEntity):
         per_list: dict[str, int] = {}
         for lst, _ in rows:
             per_list[lst["name"]] = per_list.get(lst["name"], 0) + 1
-        return {"lists": per_list, "items": [item["title"] for _, item in rows[:20]]}
+        return {"lists": per_list, "items": [item[self.entity_description.label] for _, item in rows[:20]]}

@@ -44,9 +44,10 @@
     "step": {
       "init": {
         "title": "Opcje OurMatters",
-        "data": { "admin_only_write": "Edycja z karty tylko dla administratorów HA" },
+        "data": { "admin_only_write": "Edycja z karty tylko dla administratorów HA", "product_lists": "Encje ze stanem produktów z tych list" },
         "data_description": {
-          "admin_only_write": "Pozostali użytkownicy HA będą mogli tylko przeglądać listy na karcie ourmatters-card. Wszyscy edytują tokenem właściciela integracji."
+          "admin_only_write": "Pozostali użytkownicy HA będą mogli tylko przeglądać listy na karcie ourmatters-card. Wszyscy edytują tokenem właściciela integracji.",
+          "product_lists": "Każdy stały produkt wybranej listy dostanie encję number ze stanem. Reszta działa bez nich."
         }
       }
     }
@@ -55,7 +56,8 @@
     "sensor": {
       "open_tasks": { "name": "Otwarte zadania" },
       "overdue_tasks": { "name": "Zadania po terminie" },
-      "to_buy": { "name": "Do kupienia" }
+      "to_buy": { "name": "Do kupienia" },
+      "missing_products": { "name": "Brakujące produkty" }
     }
   },
   "services": {
@@ -73,7 +75,8 @@
         "priority": { "name": "Priorytet", "description": "Tylko listy zadań: 0 brak … 3 wysoki." },
         "assignee": { "name": "Osoba", "description": "Tylko listy zadań: nazwa albo e-mail członka przestrzeni." },
         "ha_entity_id": { "name": "Powiązana encja", "description": "Encja HA powiązana z zadaniem, np. sensor pralki." },
-        "skip_if_exists": { "name": "Pomiń duplikat", "description": "Nie dodawaj, jeśli na liście jest już otwarta pozycja o tej nazwie." }
+        "skip_if_exists": { "name": "Pomiń duplikat", "description": "Nie dodawaj, jeśli na liście jest już otwarta pozycja o tej nazwie." },
+        "save_as_product": { "name": "Zapisz jako stały produkt", "description": "Tylko listy zakupów: zapisz też w Magazynie listy, ze stanem." }
       }
     },
     "complete_item": {
@@ -83,6 +86,24 @@
         "entity_id": { "name": "Lista", "description": "Encja todo listy OurMatters." },
         "item": { "name": "Pozycja", "description": "Nazwa albo identyfikator pozycji." },
         "done": { "name": "Zrobione", "description": "Wyłącz, aby przywrócić pozycję." }
+      }
+    },
+    "adjust_stock": {
+      "name": "Zmień stan produktu",
+      "description": "Zmienia stan stałego produktu w Magazynie. Podaj zmianę albo policzony stan.",
+      "fields": {
+        "entity_id": { "name": "Lista", "description": "Encja todo listy zakupów OurMatters." },
+        "product": { "name": "Produkt", "description": "Pełna nazwa albo identyfikator produktu." },
+        "delta": { "name": "Zmiana", "description": "Ile sztuk dodać, np. -1 po zużyciu jednej." },
+        "stock": { "name": "Stan", "description": "Policzona liczba sztuk." }
+      }
+    },
+    "get_products": {
+      "name": "Pobierz produkty",
+      "description": "Zwraca stałe produkty listy zakupów razem ze stanem.",
+      "fields": {
+        "entity_id": { "name": "Lista", "description": "Encja todo listy zakupów OurMatters." },
+        "out_of_stock": { "name": "Tylko brakujące", "description": "Zwróć tylko produkty, których nie ma." }
       }
     }
   }
