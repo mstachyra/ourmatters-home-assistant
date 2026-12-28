@@ -97,12 +97,39 @@ unzip /tmp/ourmatters.zip
 
 ### Krok 4. Dodaj kartę
 
-Edytuj dashboard → **Dodaj kartę** → **OurMatters**. Zasobu dashboardu nie trzeba dodawać, integracja robi to sama. Opcje karty: [docs/uzycie.md](docs/uzycie.md#karta-customourmatters-card).
+> [!IMPORTANT]
+> Po instalacji i po każdej aktualizacji zrób **obie** rzeczy, bo bez nich karty może nie być na liście:
+>
+> 1. **Uruchom ponownie Home Assistant** (Ustawienia → System).
+> 2. **Odśwież stronę w przeglądarce** skrótem **Ctrl+F5** (na Macu **Cmd+Shift+R**). Otwarta karta przeglądarki pamięta starą wersję strony i sam restart HA jej nie odświeża.
+
+1. Otwórz dashboard, kliknij ołówek, a potem **Dodaj kartę**.
+2. Przejdź na zakładkę **Według karty** i wpisz `OurMatters`. Zakładka „Według encji” proponuje tylko standardowe karty HA, np. „Lista zadań”, bez kategorii i Magazynu.
+
+   ![Zakładka „Według karty” z wyszukaną kartą OurMatters](docs/img/karta-wybor.png)
+
+3. Kliknij kartę **OurMatters** i wybierz, co ma pokazywać:
+
+   - **Wszystkie listy:** zostaw pola puste.
+   - **Jedna lista od razu:** wpisz jej nazwę w polu **Lista**, np. `Spożywcze`. Jeśli dwie listy nazywają się tak samo, wpisz encję, np. `todo.ourmatters_dom_spozywcze`.
+
+   Pole **Tytuł** zastępuje nazwę listy w nagłówku, więc zwykle zostaw je puste. **Przestrzeń** wybierz tylko wtedy, gdy masz ich kilka.
+
+   ![Konfiguracja karty z wpisaną nazwą listy i podglądem](docs/img/karta-konfiguracja.png)
+
+4. Kliknij **Zapisz**.
+
+| Wszystkie listy | Jedna lista | Magazyn |
+| --- | --- | --- |
+| ![Kafelki wszystkich list](docs/img/karta-kafelki.png) | ![Lista zakupów według kategorii](docs/img/karta-lista.png) | ![Magazyn ze stanem produktów](docs/img/karta-magazyn.png) |
+| Kliknij kafelek, żeby otworzyć listę | Kupione są zwinięte na dole. „Usuń” kasuje je u wszystkich domowników | Otwiera go ikona pudełka w nagłówku listy zakupów |
+
+Zasobu dashboardu nie trzeba dodawać, integracja robi to sama. Pozostałe opcje i przykłady YAML: [docs/uzycie.md](docs/uzycie.md#karta-customourmatters-card).
 
 ## Aktualizacja
 
-- **HACS:** zainstaluj aktualizację i uruchom ponownie HA.
-- **ZIP:** usuń katalog `custom_components/ourmatters`, rozpakuj nowy plik i uruchom ponownie HA. Konfiguracja zostaje.
+- **HACS:** zainstaluj aktualizację, uruchom ponownie HA i odśwież stronę w przeglądarce (**Ctrl+F5**).
+- **ZIP:** usuń katalog `custom_components/ourmatters`, rozpakuj nowy plik, uruchom ponownie HA i odśwież stronę w przeglądarce (**Ctrl+F5**). Konfiguracja zostaje.
 
 ## Odinstalowanie
 
@@ -118,7 +145,7 @@ Edytuj dashboard → **Dodaj kartę** → **OurMatters**. Zasobu dashboardu nie 
 | Strona OurMatters „Nieprawidłowy adres przekierowania” | Adres powrotu HA nie jest w `OM_HA_REDIRECT_URIS` ([krok 1](#krok-1-sprawdź-adres-powrotu)) |
 | Po logowaniu przeglądarka nie wraca do HA | My Home Assistant nie zna adresu HA albo brak internetu. Ustaw adres na my.home-assistant.io albo użyj adresu `…/auth/external/callback` |
 | Karta: „Integracja OurMatters nie jest skonfigurowana” | Brak załadowanego wpisu integracji |
-| Karta nie pojawia się w wyborze kart | Wyczyść pamięć podręczną przeglądarki; sprawdź w konsoli wpis „ourmatters-card” |
+| Karta nie pojawia się w wyborze kart | Szukaj na zakładce **Według karty**, nie „Według encji”. Uruchom ponownie HA, a potem odśwież stronę przez **Ctrl+F5** ([krok 4](#krok-4-dodaj-kartę)). Jeśli to nie pomoże, wyczyść pamięć podręczną przeglądarki i sprawdź w konsoli wpis „ourmatters-card” |
 | Zmiany nie przychodzą na żywo | WebSocket przez proxy: upewnij się, że `/ws` przechodzi przez Caddy/tunel. Logi: `logger: logs: custom_components.ourmatters: debug` |
 | Po ręcznej instalacji nie ma „OurMatters” na liście integracji | Sprawdź, czy istnieje `<config>/custom_components/ourmatters/manifest.json` (bez dodatkowego katalogu po drodze) i czy HA był uruchomiony ponownie |
 
