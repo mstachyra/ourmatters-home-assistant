@@ -1,4 +1,15 @@
 const pl = {
+  editor: {
+    labels: { entry_id: "Przestrzeń", list: "Lista", types: "Typy list", title: "Tytuł", show_done: "Pokazuj zrobione" },
+    helpers: {
+      entry_id: "Puste: pierwsza przestrzeń",
+      list: "Puste: kafelki wszystkich list",
+      title: "Puste: nazwa listy albo przestrzeni",
+    },
+    shopping: "Zakupy",
+    todo: "Zadania",
+    missing: (ref: string) => `${ref} (nie znaleziono)`,
+  },
   lists: "Listy",
   newList: "Nowa lista",
   listName: "Nazwa listy",
@@ -78,6 +89,17 @@ type Strings = typeof pl;
 
 const en: Strings = {
   ...pl,
+  editor: {
+    labels: { entry_id: "Space", list: "List", types: "List types", title: "Title", show_done: "Show completed" },
+    helpers: {
+      entry_id: "Empty: the first space",
+      list: "Empty: tiles with all lists",
+      title: "Empty: name of the list or space",
+    },
+    shopping: "Shopping",
+    todo: "Tasks",
+    missing: (ref) => `${ref} (not found)`,
+  },
   lists: "Lists",
   newList: "New list",
   listName: "List name",

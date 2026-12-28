@@ -6,7 +6,7 @@ Encje, akcje, zdarzenia, karta i Assist. Instalacja i konfiguracja: [README](../
 
 | Encja | Przykład | Opis |
 | --- | --- | --- |
-| Lista | `todo.ourmatters_dom_zakupy` | Stan: liczba otwartych pozycji. Ikona: ikona listy z OurMatters (`mdi:…`) albo domyślna dla typu. Atrybuty: `list_id`, `list_type`, `space_id` |
+| Lista | `todo.ourmatters_dom_zakupy` | Stan: liczba otwartych pozycji. Ikona: ikona listy z OurMatters (`mdi:…`) albo domyślna dla typu. Atrybuty: `list_id`, `list_type`, `space_id`, `entry_id` (wpis integracji) |
 | Otwarte zadania | `sensor.ourmatters_dom_open_tasks` | Otwarte pozycje na listach typu „todo”. Atrybuty: `lists` (liczba na listę), `items` (do 20 tytułów) |
 | Zadania po terminie | `sensor.ourmatters_dom_overdue_tasks` | Termin bez godziny obowiązuje do końca dnia |
 | Do kupienia | `sensor.ourmatters_dom_to_buy` | Otwarte pozycje na listach zakupów |
@@ -201,13 +201,15 @@ Zdarzenia powstają z kanału na żywo. Zmiany z czasu, gdy HA nie działał, wi
 
 ## Karta `custom:ourmatters-card`
 
-Karta jest dostępna po instalacji komponentu: Edytuj dashboard → Dodaj kartę → **OurMatters**. Ma też edytor wizualny.
+Karta jest dostępna po instalacji komponentu: Edytuj dashboard → Dodaj kartę → Według karty → **OurMatters**. Na zakładce „Według encji” HA proponuje ją dla każdej listy OurMatters, od razu z tą listą. Kroki ze zrzutami: [README](../README.md#krok-4-dodaj-kartę).
+
+W edytorze wizualnym najpierw wybierasz przestrzeń (gdy jest ich kilka), potem listę z tej przestrzeni; zmiana przestrzeni czyści listę. Edytor zapisuje identyfikator listy, więc zmiana jej nazwy nie psuje karty.
 
 | Opcja | Opis |
 | --- | --- |
 | `title` | Tytuł karty (domyślnie nazwa przestrzeni albo listy) |
 | `list` | Od razu otwiera jedną listę: nazwa, identyfikator albo encja `todo.*`. Bez przycisku powrotu |
-| `types` | Typy list na przeglądzie: `shopping`, `todo` |
+| `types` | Typy list na przeglądzie: `shopping`, `todo`. Bez znaczenia, gdy ustawiono `list` |
 | `show_done` | Rozwija od razu pozycje kupione/zrobione |
 | `entry_id` | Wpis integracji (przestrzeń), gdy skonfigurowano kilka; domyślnie pierwszy |
 

@@ -81,7 +81,13 @@ class OurMattersTodoList(OurMattersEntity, TodoListEntity):
     @property
     def extra_state_attributes(self) -> dict:
         lst = self._list or {}
-        return {"list_id": self.list_id, "list_type": lst.get("type"), "space_id": lst.get("space_id")}
+        return {
+            "list_id": self.list_id,
+            "list_type": lst.get("type"),
+            "space_id": lst.get("space_id"),
+            # Karta rozpoznaje po tym encje OurMatters i wie, z którego wpisu wziąć listę.
+            "entry_id": self.coordinator.config_entry.entry_id,
+        }
 
     @property
     def todo_items(self) -> list[TodoItem] | None:

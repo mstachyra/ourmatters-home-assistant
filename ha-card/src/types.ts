@@ -7,6 +7,7 @@ export interface HassUser {
 export interface Hass {
   user?: HassUser;
   language: string;
+  states: Record<string, { state: string; attributes: Record<string, unknown> }>;
   callWS<T>(msg: Record<string, unknown>): Promise<T>;
   connection: {
     subscribeMessage<T>(cb: (msg: T) => void, msg: Record<string, unknown>): Promise<() => Promise<void>>;
@@ -85,6 +86,15 @@ export interface Member {
   display_name: string;
   email: string;
   role: string;
+}
+
+/** Wpis integracji, czyli jedna przestrzeń. */
+export interface EntryInfo {
+  entry_id: string;
+  title: string;
+  space_id: string;
+  space_name: string;
+  can_write: boolean;
 }
 
 export interface ListsResult {
