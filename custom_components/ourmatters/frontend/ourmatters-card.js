@@ -758,7 +758,7 @@ class Bt extends x {
   }
 }
 customElements.get("ourmatters-card-editor") || customElements.define("ourmatters-card-editor", Bt);
-const Ft = "0.5.0", b = (o) => o.toLowerCase().trim().replace(/\s+/g, " ");
+const Ft = "0.5.1", b = (o) => o.toLowerCase().trim().replace(/\s+/g, " ");
 function U(o) {
   if (!o) return !1;
   const t = new Date(o);
