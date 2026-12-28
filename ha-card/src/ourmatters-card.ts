@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { findList, loadHaEditors } from "./editor";
 import { strings, type Strings } from "./i18n";
 import type {
   BuyResult,
@@ -16,7 +17,7 @@ import type {
   TaskList,
 } from "./types";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 interface Draft {
   title: string;
@@ -92,13 +93,8 @@ let iconPickerReady: Promise<boolean> | undefined;
 function ensureIconPicker(): Promise<boolean> {
   if (customElements.get("ha-icon-picker")) return Promise.resolve(true);
   iconPickerReady ??= (async () => {
-    try {
-      const helpers = await (window as unknown as { loadCardHelpers?: () => Promise<any> }).loadCardHelpers?.();
-      const card = await helpers?.createCardElement({ type: "button", entity: "sun.sun" });
-      await card?.constructor?.getConfigElement?.();
-    } catch {
-      /* zostaje pole tekstowe */
-    }
+    await loadHaEditors();
+    // Gdy HA nie udostępni wyboru ikony, zostaje pole tekstowe.
     return Promise.race([
       customElements.whenDefined("ha-icon-picker").then(() => true),
       new Promise<boolean>((r) => setTimeout(() => r(!!customElements.get("ha-icon-picker")), 3000)),
@@ -205,27 +201,18 @@ class OurMattersCard extends LitElement {
     return {};
   }
 
-  static getConfigForm() {
-    return {
-      schema: [
-        { name: "title", selector: { text: {} } },
-        { name: "list", selector: { text: {} } },
-        {
-          name: "types",
-          selector: { select: { multiple: true, options: [{ value: "shopping", label: "Zakupy / Shopping" }, { value: "todo", label: "Zadania / Tasks" }] } },
-        },
-        { name: "show_done", selector: { boolean: {} } },
-        { name: "entry_id", selector: { config_entry: { integration: "ourmatters" } } },
-      ],
-      computeLabel: (s: { name: string }) =>
-        ({ title: "Tytuł", list: "Lista (nazwa, id albo todo.*)", types: "Typy list", show_done: "Pokazuj zrobione", entry_id: "Przestrzeń (wpis)" })[
-          s.name
-        ] ?? s.name,
-    };
+  static getConfigElement(): HTMLElement {
+    return document.createElement("ourmatters-card-editor");
   }
 
   setConfig(config: CardConfig): void {
     if (config.types && !Array.isArray(config.types)) throw new Error("types: oczekiwano listy, np. [shopping]");
+    if (this._config && this._config.entry_id !== config.entry_id) {
+      // Inna przestrzeń (edytor karty): dane i zdarzenia poprzedniej nie są już potrzebne.
+      this._unsubscribe();
+      this._entryId = undefined;
+      this._lists = [];
+    }
     this._config = { ...config };
     this._showDone = !!config.show_done;
     this._closeList();
@@ -260,27 +247,29 @@ class OurMattersCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    void this._unsub?.();
-    this._unsub = undefined;
+    this._unsubscribe();
   }
 
   private async _load(): Promise<void> {
+    const config = this._config;
     try {
-      const res = await this.hass.callWS<ListsResult>({ type: "ourmatters/lists", ...(this._config.entry_id ? { entry_id: this._config.entry_id } : {}) });
+      const res = await this.hass.callWS<ListsResult>({ type: "ourmatters/lists", ...(config.entry_id ? { entry_id: config.entry_id } : {}) });
+      // Konfiguracja zmieniła się w trakcie; setConfig wczytuje już nową.
+      if (config !== this._config) return;
       this._entryId = res.entry_id;
       this._space = res.space_name;
       this._canWrite = res.can_write;
       this._lists = res.lists;
       this._error = undefined;
-      if (this._config.list && !this._listId) {
-        const ref = this._config.list.trim().toLowerCase();
-        const match = res.lists.find((l) => l.id === this._config.list || l.entity_id === this._config.list || l.name.toLowerCase() === ref);
+      if (config.list && !this._listId) {
+        const match = findList(res.lists, config.list);
         if (match) this._listId = match.id;
-        else this._error = this.t.listNotFound(this._config.list);
+        else this._error = this.t.listNotFound(config.list);
       }
       if (this._listId) await this._loadItems();
       void this._subscribe();
     } catch (e) {
+      if (config !== this._config) return;
       this._error = (e as { message?: string }).message ?? this.t.notConfigured;
     }
   }
@@ -321,16 +310,26 @@ class OurMattersCard extends LitElement {
   }
 
   private async _subscribe(): Promise<void> {
-    if (this._unsub || this._subscribing || !this._entryId) return;
+    const entry_id = this._entryId;
+    if (this._unsub || this._subscribing || !entry_id) return;
     this._subscribing = true;
     try {
       this._unsub = await this.hass.connection.subscribeMessage<LiveEvent>((ev) => this._onEvent(ev), {
         type: "ourmatters/subscribe",
-        entry_id: this._entryId,
+        entry_id,
       });
     } finally {
       this._subscribing = false;
     }
+    if (this._entryId !== entry_id) {
+      this._unsubscribe();
+      void this._subscribe();
+    }
+  }
+
+  private _unsubscribe(): void {
+    void this._unsub?.();
+    this._unsub = undefined;
   }
 
   private _onEvent(_ev: LiveEvent): void {
@@ -1677,8 +1676,27 @@ if (!customElements.get("ourmatters-card")) customElements.define("ourmatters-ca
 
 declare global {
   interface Window {
-    customCards?: { type: string; name: string; description: string; preview?: boolean; documentationURL?: string }[];
+    customCards?: {
+      type: string;
+      name: string;
+      description: string;
+      preview?: boolean;
+      documentationURL?: string;
+      getEntitySuggestion?: (hass: Hass, entityId: string) => { config: CardConfig } | null;
+    }[];
   }
+}
+
+/** Karta od razu z listą dla encji todo OurMatters (wybór karty → „Według encji”). */
+function suggestForEntity(hass: Hass, entityId: string): { config: CardConfig } | null {
+  if (!entityId.startsWith("todo.")) return null;
+  const { list_id, entry_id } = hass.states[entityId]?.attributes ?? {};
+  // `entry_id` mają tylko encje tej integracji.
+  if (typeof list_id !== "string" || typeof entry_id !== "string") return null;
+  const severalSpaces = Object.entries(hass.states).some(
+    ([id, s]) => id.startsWith("todo.") && s.attributes.list_id && s.attributes.entry_id && s.attributes.entry_id !== entry_id,
+  );
+  return { config: { type: "custom:ourmatters-card", ...(severalSpaces ? { entry_id } : {}), list: list_id } };
 }
 
 window.customCards = window.customCards || [];
@@ -1689,6 +1707,7 @@ if (!window.customCards.some((c) => c.type === "ourmatters-card")) {
     description: "Listy zakupów i zadań OurMatters z edycją pozycji.",
     preview: true,
     documentationURL: "https://github.com/mstachyra/ourmatters-home-assistant",
+    getEntitySuggestion: suggestForEntity,
   });
 }
 

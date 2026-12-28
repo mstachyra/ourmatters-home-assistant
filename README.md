@@ -103,21 +103,30 @@ unzip /tmp/ourmatters.zip
 > 1. **Uruchom ponownie Home Assistant** (Ustawienia → System).
 > 2. **Odśwież stronę w przeglądarce** skrótem **Ctrl+F5** (na Macu **Cmd+Shift+R**). Otwarta karta przeglądarki pamięta starą wersję strony i sam restart HA jej nie odświeża.
 
-1. Otwórz dashboard, kliknij ołówek, a potem **Dodaj kartę**.
-2. Przejdź na zakładkę **Według karty** i wpisz `OurMatters`. Zakładka „Według encji” proponuje tylko standardowe karty HA, np. „Lista zadań”, bez kategorii i Magazynu.
+Otwórz dashboard, kliknij ołówek, a potem **Dodaj kartę**. Dalej są dwie drogi.
+
+**Jedna lista, od razu otwarta**
+
+1. Na zakładce **Według encji** wyszukaj i kliknij listę, np. „Spożywcze”.
+2. Przewiń sugestie do sekcji **Społeczność** i kliknij kartę **OurMatters**. Karta „Lista zadań” powyżej to standardowa karta HA, bez kategorii i Magazynu.
+
+   ![Karta OurMatters w sugestiach po wybraniu listy](docs/img/karta-sugestia.png)
+
+**Kafelki wszystkich list albo własne ustawienia**
+
+1. Na zakładce **Według karty** wpisz `OurMatters` i kliknij kartę.
 
    ![Zakładka „Według karty” z wyszukaną kartą OurMatters](docs/img/karta-wybor.png)
 
-3. Kliknij kartę **OurMatters** i wybierz, co ma pokazywać:
+2. Wybierz, co karta ma pokazywać. Wszystkie pola mogą zostać puste, wtedy zobaczysz kafelki wszystkich list.
 
-   - **Wszystkie listy:** zostaw pola puste.
-   - **Jedna lista od razu:** wpisz jej nazwę w polu **Lista**, np. `Spożywcze`. Jeśli dwie listy nazywają się tak samo, wpisz encję, np. `todo.ourmatters_dom_spozywcze`.
+   - **Przestrzeń:** pole jest tylko wtedy, gdy masz ich kilka. Puste oznacza pierwszą.
+   - **Lista:** lista z tej przestrzeni, która ma się od razu otworzyć.
+   - **Tytuł:** zastępuje nazwę listy w nagłówku, więc zwykle zostaw go pustym.
 
-   Pole **Tytuł** zastępuje nazwę listy w nagłówku, więc zwykle zostaw je puste. **Przestrzeń** wybierz tylko wtedy, gdy masz ich kilka.
+   ![Konfiguracja karty z wybraną przestrzenią i listą](docs/img/karta-konfiguracja.png)
 
-   ![Konfiguracja karty z wpisaną nazwą listy i podglądem](docs/img/karta-konfiguracja.png)
-
-4. Kliknij **Zapisz**.
+3. Kliknij **Zapisz**.
 
 | Wszystkie listy | Jedna lista | Magazyn |
 | --- | --- | --- |
@@ -145,7 +154,7 @@ Zasobu dashboardu nie trzeba dodawać, integracja robi to sama. Pozostałe opcje
 | Strona OurMatters „Nieprawidłowy adres przekierowania” | Adres powrotu HA nie jest w `OM_HA_REDIRECT_URIS` ([krok 1](#krok-1-sprawdź-adres-powrotu)) |
 | Po logowaniu przeglądarka nie wraca do HA | My Home Assistant nie zna adresu HA albo brak internetu. Ustaw adres na my.home-assistant.io albo użyj adresu `…/auth/external/callback` |
 | Karta: „Integracja OurMatters nie jest skonfigurowana” | Brak załadowanego wpisu integracji |
-| Karta nie pojawia się w wyborze kart | Szukaj na zakładce **Według karty**, nie „Według encji”. Uruchom ponownie HA, a potem odśwież stronę przez **Ctrl+F5** ([krok 4](#krok-4-dodaj-kartę)). Jeśli to nie pomoże, wyczyść pamięć podręczną przeglądarki i sprawdź w konsoli wpis „ourmatters-card” |
+| Karta nie pojawia się w wyborze kart | Szukaj na zakładce **Według karty**, a na „Według encji” w sekcji „Społeczność”, pod standardowymi kartami. Uruchom ponownie HA, a potem odśwież stronę przez **Ctrl+F5** ([krok 4](#krok-4-dodaj-kartę)). Jeśli to nie pomoże, wyczyść pamięć podręczną przeglądarki i sprawdź w konsoli wpis „ourmatters-card” |
 | Zmiany nie przychodzą na żywo | WebSocket przez proxy: upewnij się, że `/ws` przechodzi przez Caddy/tunel. Logi: `logger: logs: custom_components.ourmatters: debug` |
 | Po ręcznej instalacji nie ma „OurMatters” na liście integracji | Sprawdź, czy istnieje `<config>/custom_components/ourmatters/manifest.json` (bez dodatkowego katalogu po drodze) i czy HA był uruchomiony ponownie |
 
